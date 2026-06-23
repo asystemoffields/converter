@@ -7,7 +7,9 @@ photos in, choose a format and size, convert, and the results download
 automatically. Nothing is uploaded to the internet and no files are kept on disk.
 """
 import io
+import os
 import socket
+import sys
 import threading
 import webbrowser
 import zipfile
@@ -19,7 +21,14 @@ import pillow_heif
 
 pillow_heif.register_heif_opener()
 
-APP_DIR = Path(__file__).resolve().parent
+def resource_dir():
+    """Folder that holds index.html — the PyInstaller bundle dir when frozen."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = resource_dir()
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # 2 GB per request
 
@@ -201,6 +210,9 @@ def convert():
 
 
 def find_port(candidates=(8765, 8766, 8767, 8000, 0)):
+    env = os.environ.get("HEIC2IMG_PORT")
+    if env and env.isdigit():
+        return int(env)
     for port in candidates:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -216,7 +228,8 @@ def find_port(candidates=(8765, 8766, 8767, 8000, 0)):
 def main():
     port = find_port()
     url = f"http://127.0.0.1:{port}/"
-    threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    if os.environ.get("HEIC2IMG_NO_BROWSER") != "1":
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     print(f"\n  heic2img web is running at {url}")
     print("  Your browser should open automatically.")
     print("  Keep this window open while you use it; close it (or Ctrl+C) to stop.\n")

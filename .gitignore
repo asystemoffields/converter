@@ -4,6 +4,11 @@ venv/
 __pycache__/
 *.pyc
 
+# PyInstaller build outputs
+build/
+dist/
+*.spec
+
 # OS cruft
 .DS_Store
 Thumbs.db

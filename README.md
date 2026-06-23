@@ -13,6 +13,17 @@ Three ways to use it, all built on the same reliable decoder
 Everything runs **entirely on your computer** — nothing is uploaded anywhere.
 Originals are never modified; orientation and color profiles are preserved.
 
+## Prebuilt Windows .exe (no Python needed)
+
+Ready-to-run executables are built by the **Build Windows EXE** GitHub Actions
+workflow:
+- **`HEIC-Converter.exe`** — the web app; double-click and it opens in your browser.
+- **`heic2img.exe`** — the command-line converter.
+
+Get them by pushing a `v*` tag (they're attached to the Release), or run the
+workflow manually from the **Actions** tab and download the `windows-exe`
+artifact. These bundle the HEIC decoder, so the target PC needs nothing installed.
+
 ## Quick start (web app)
 
 **Windows:** download/clone this repo, go into `web/`, double-click **`start.bat`**.

@@ -1,0 +1,69 @@
+name: Build Windows EXE
+
+# Build standalone Windows executables (no Python install needed by end users):
+#   - HEIC-Converter.exe : the local web-app frontend
+#   - heic2img.exe       : the command-line converter
+#
+# Run it manually from the Actions tab ("Run workflow"), or push a v* tag to
+# also publish the exes on a GitHub Release.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r web/requirements.txt
+          pip install pyinstaller
+
+      - name: Build web app (HEIC-Converter.exe)
+        run: pyinstaller --onefile --noconfirm --name HEIC-Converter --add-data "web/index.html;." --collect-all pillow_heif web/app.py
+
+      - name: Build CLI (heic2img.exe)
+        run: pyinstaller --onefile --noconfirm --name heic2img --collect-all pillow_heif cli/convert.py
+
+      - name: Smoke test CLI exe
+        run: dist\heic2img.exe --help
+
+      - name: Smoke test web exe
+        shell: pwsh
+        run: |
+          $env:HEIC2IMG_PORT = "8765"
+          $env:HEIC2IMG_NO_BROWSER = "1"
+          $p = Start-Process -FilePath "dist\HEIC-Converter.exe" -PassThru
+          Start-Sleep -Seconds 15
+          try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:8765/" -UseBasicParsing -TimeoutSec 15
+            if ($r.StatusCode -ne 200) { throw "Unexpected status $($r.StatusCode)" }
+            Write-Host "Web exe OK: HTTP $($r.StatusCode), $($r.RawContentLength) bytes"
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
