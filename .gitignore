@@ -1,0 +1,9 @@
+# Python environments created by the setup/start scripts
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# OS cruft
+.DS_Store
+Thumbs.db
