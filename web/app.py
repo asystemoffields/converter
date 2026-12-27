@@ -11,11 +11,12 @@ import os
 import socket
 import sys
 import threading
+import unicodedata
 import webbrowser
 import zipfile
 from pathlib import Path
 
-from flask import Flask, request, send_file, abort
+from flask import Flask, Response, request, send_file, abort
 from PIL import Image, ImageOps
 import pillow_heif
 
@@ -174,39 +175,58 @@ def convert():
     }
 
     results, errors = [], []
-    for f in files:
+    for index, f in enumerate(files):
         name = f.filename or "image"
         stem = Path(name).stem or "image"
         try:
             results.extend(convert_one(
                 f.read(), stem, fmt, quality, png_level, resize, resample, strip))
         except Exception as e:  # noqa: BLE001 - report per-file and keep going
-            errors.append(f"{name}: {e}")
+            errors.append((index, f"{name}: {e}"))
 
+    report = "\n".join(message for _, message in errors)
     if not results:
-        abort(422, "Could not convert any files. " + " ".join(errors))
+        return Response("Could not convert any files.\n" + report, status=422, mimetype="text/plain")
 
-    if len(results) == 1:
+    if len(results) == 1 and not errors:
         fn, blob = results[0]
         mt = "image/jpeg" if fn.lower().endswith(".jpg") else "image/png"
         return send_file(io.BytesIO(blob), mimetype=mt,
                          as_attachment=True, download_name=fn)
 
-    # multiple outputs -> a single zip
+    # Reserve real names as well as generated ones, including on filesystems
+    # where names differing only in case or Unicode normalization collide.
+    def key(name):
+        return unicodedata.normalize("NFC", name).casefold()
+
     zbuf = io.BytesIO()
-    seen = {}
+    reserved = {key(name) for name, _ in results}
+    used = set()
+    next_suffix = {}
     with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as z:
-        for fn, blob in results:
-            if fn in seen:
-                seen[fn] += 1
-                p = Path(fn)
-                fn = f"{p.stem} ({seen[fn]}){p.suffix}"
-            else:
-                seen[fn] = 0
-            z.writestr(fn, blob)
+        for name, blob in results:
+            original = key(name)
+            if original in used:
+                path = Path(name)
+                i = next_suffix.get(original, 1)
+                while True:
+                    name = f"{path.stem} ({i}){path.suffix}"
+                    i += 1
+                    if key(name) not in reserved and key(name) not in used:
+                        break
+                next_suffix[original] = i
+            used.add(key(name))
+            z.writestr(name, blob)
+        if errors:
+            z.writestr("errors.txt", report + "\n")
     zbuf.seek(0)
-    return send_file(zbuf, mimetype="application/zip",
-                     as_attachment=True, download_name="converted_images.zip")
+    response = send_file(zbuf, mimetype="application/zip", as_attachment=True,
+                         download_name="converted_images.zip")
+    if errors:
+        # The client already knows the filenames. Keep the headers small and numeric.
+        response.headers["X-Failed-Count"] = str(len(errors))
+        response.headers["X-Failed-Indices"] = ",".join(str(i) for i, _ in errors[:3])
+    return response
 
 
 def find_port(candidates=(8765, 8766, 8767, 8000, 0)):

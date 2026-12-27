@@ -23,8 +23,11 @@ To stop: close the console window (Windows) or press `Ctrl+C` (macOS/Linux).
 1. Drag HEIC photos onto the page (or click to choose).
 2. Pick **JPEG**, **PNG**, or **Both**.
 3. Set the **JPEG quality** and any **resize** option you want.
-4. Click **Convert** — a single file downloads directly; multiple files come
-   back as a `.zip`.
+4. Click **Convert**. A single successful output downloads directly. Multiple
+   outputs come back in a ZIP with distinct names.
+5. If only some inputs convert, the page shows the success count and names
+   the first failed files. The ZIP contains the successful images and a full
+   report in `errors.txt`. If every input fails, the page shows the error.
 
 ### Resize options (max flexibility)
 - **Keep original size**

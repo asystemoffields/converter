@@ -63,7 +63,8 @@
   .btn:hover{background:var(--accent-hover)}
   .btn:disabled{opacity:.5; cursor:not-allowed}
   .bar{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
-  .status{font-size:14px}
+  .status{font-size:14px;overflow-wrap:anywhere}
+  .status.warn{color:#fbbf24}
   .status.ok{color:var(--ok)} .status.err{color:var(--err)}
   .spin{width:18px;height:18px;border:3px solid var(--border);border-top-color:var(--accent);
     border-radius:50%; animation:s .8s linear infinite; display:none}
@@ -170,7 +171,7 @@
   <div class="bar">
     <button class="btn" id="go" disabled>Convert</button>
     <div class="spin" id="spin"></div>
-    <span class="status" id="status"></span>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
   </div>
 </div>
 
@@ -190,7 +191,10 @@ function render(){
   listEl.innerHTML = '';
   for(const [k,f] of fileMap){
     const li = document.createElement('li');
-    li.innerHTML = `<span class="nm">${f.name}</span><span class="sz">${human(f.size)}</span>`;
+    const name = document.createElement('span'), size = document.createElement('span');
+    name.className='nm'; name.textContent=f.name;
+    size.className='sz'; size.textContent=human(f.size);
+    li.append(name,size);
     const x = document.createElement('button');
     x.className='x'; x.textContent='×'; x.title='Remove';
     x.onclick = () => { fileMap.delete(k); render(); };
@@ -230,7 +234,8 @@ $('resizeMode').addEventListener('change', syncResize);
 $('go').onclick = async () => {
   if(!fileMap.size) return;
   const fd = new FormData();
-  for(const f of fileMap.values()) fd.append('files', f, f.name);
+  const submitted = Array.from(fileMap.values());
+  for(const f of submitted) fd.append('files', f, f.name);
   fd.append('format', document.querySelector('input[name=format]:checked').value);
   fd.append('quality', $('quality').value);
   fd.append('png_level', $('pngLevel').value);
@@ -240,7 +245,7 @@ $('go').onclick = async () => {
   fd.append('height', $('height').value);
   fd.append('longest', $('longest').value);
   fd.append('resample', $('resample').value);
-  if($('keepAspect').checked) fd.append('keep_aspect','on');
+  fd.append('keep_aspect',$('keepAspect').checked ? 'on' : 'off');
   if($('noUpscale').checked) fd.append('no_upscale','on');
   if($('strip').checked) fd.append('strip','on');
 
@@ -257,7 +262,15 @@ $('go').onclick = async () => {
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-    setStatus('Done — downloaded "' + name + '".', 'ok');
+    const failed = Number(res.headers.get('X-Failed-Count'));
+    if(failed){
+      const preview=(res.headers.get('X-Failed-Indices')||'').split(',')
+        .filter(i=>i!=='').map(i=>submitted[Number(i)]?.name).filter(Boolean).join(', ');
+      setStatus(`Converted ${submitted.length-failed} of ${submitted.length}. `+
+        `${failed} failed (${preview}${failed>3?', …':''}). See errors.txt in the ZIP.`, 'warn');
+    }else{
+      setStatus('Done — downloaded "' + name + '".', 'ok');
+    }
   }catch(err){
     setStatus('Error: ' + err.message, 'err');
   }finally{
